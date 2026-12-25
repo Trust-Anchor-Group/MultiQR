@@ -66,10 +66,40 @@ else
 
 OneRow(s):=s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;').Replace('\n',' ').Replace('\r',' ');
 
+EncodeParentheses(s):=s.Replace("(","%28").Replace(")","%29");
+
+EncodeQrLink(s):=EncodeParentheses(UrlEncode(s).Replace(".","%2E"));
+
+GetMaster(Code):=
+(
+	Server:=Waher.IoTGateway.Gateway.HttpServer;
+	Host:=Request.Host ??? "";
+	FileName:=null;
+	Found:=false;
+
+	s:=Code.Master.Replace("\\","/");
+	if !s.StartsWith("/") then s:="/"+s;
+
+	if s like "^(/\\w[\\w\\-. ]*)+\\.md$" then
+	(
+		if Host like "^[\\w\\-.]+$" then Found:=Server.TryGetFileName("https://"+Host+s,FileName);
+		if !Found then Found:=Server.TryGetFileName(s,FileName);
+	);
+
+	Text:=Found ? System.IO.File.ReadAllText(FileName) : "";
+	Found:=Text.Contains("[%Details]") or Text.Contains("MultiQrCode");
+
+	k:=1;
+	while exists(Link:=Code["Link"+Str(k++)]) do
+		if !exists(Global.MultiQrLink(Link)) then Found:=false;
+
+	Found ? s : "/Master.md"
+);
+
 OneRow(MultiQrCode.Title)
 }}
 Description: {{OneRow(MultiQrCode.Description)}}
-Master: {{MultiQrCode.Master}}
+Master: {{GetMaster(MultiQrCode)}}
 Javascript: MultiQR.js
 
 ========================================================
@@ -99,11 +129,15 @@ if !empty(MultiQrCode.Code) then
 
 [[;
 
-		if exists(s2:=MultiQrCode["MultiMedia"+s]) and Boolean(s2) then
+		if !exists(Url:=Global.MultiQrLink(Link)) then
+			]]((MarkdownEncode(Link) ))
+
+[[
+		else if exists(s2:=MultiQrCode["MultiMedia"+s]) and Boolean(s2) and Url like "^(?i)https?://.+$" then
 		(
 			]]
 ![((MarkdownEncode(Label) ))]([[;
-			]]((Link))[[;
+			]]((EncodeParentheses(Url) ))[[;
 
 			if exists(s2:=MultiQrCode["Width"+s]) then
 			(
@@ -120,11 +154,11 @@ if !empty(MultiQrCode.Code) then
 		else
 		(
 			]]
-<p><a href="((Link))" target="_blank">((MarkdownEncode(Link) ))</a></p>
-<a href="((Link))" target="_blank">
+<p><a href="((HtmlAttributeEncode(Url) ))" target="_blank">((MarkdownEncode(Link) ))</a></p>
+<a href="((HtmlAttributeEncode(Url) ))" target="_blank">
 
 ![((MarkdownEncode(Label) ))](/QR/[[;
-	]]((UrlEncode(Link) ))[[;
+	]]((EncodeQrLink(Url) ))[[;
 	]]?w=400&h=400&q=2 400 400)
 
 </a>
@@ -137,7 +171,7 @@ if !empty(MultiQrCode.Code) then
 -------------------
 
 ![This page](/QR/[[;
-	]]((UrlEncode(Waher.IoTGateway.Gateway.GetUrl(Request.Header.Resource+"?QR="+MultiQrCode.Code+"&Scheme="+MultiQrCode.Scheme) ) ))[[;
+	]]((EncodeQrLink(Waher.IoTGateway.Gateway.GetUrl(Request.Header.Resource+"?QR="+MultiQrCode.Code+"&Scheme="+MultiQrCode.Scheme) ) ))[[;
 	]]?w=400&h=400&q=2 400 400)
 [[
 )

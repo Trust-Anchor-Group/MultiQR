@@ -5,7 +5,6 @@ if !Request.Header.TryGetQueryParameter("QR",QR) or empty(QR) then
 	if exists(Posted) then
 	(
 		Links:=Global.CreateMultiQR(Posted,Request.Header.Resource);
-
 		if Boolean(Posted.OnlyImage) then
 			SeeOther(Links.Image)
 		else
@@ -39,15 +38,12 @@ else
 	(
 		MultiQrCode:=select top 1 * from MultiQr_Codes where Code=QR;
 		if !exists(MultiQrCode) then NotFound("Code was not found, or it has expired.");
-
 		if exists(MultiQrCode.ExpiryDate) and Today>MultiQrCode.ExpiryDate then
 		(
 			DeleteObject(MultiQrCode);
 			Destroy(MultiQrCode);
-			
 			NotFound("Code was not found, or it has expired.");
 		);
-
 		if exists(MultiQrCode.CountLimit) then
 		(
 			if (--MultiQrCode.CountLimit)<0 then
@@ -59,43 +55,32 @@ else
 			else
 				UpdateObject(MultiQrCode)
 		);
-
 		if !empty(MultiQrCode.CountCategory) then IncCounter("MultiQR."+MultiQrCode.CountCategory);
 	)
 );
-
 OneRow(s):=s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;').Replace('\n',' ').Replace('\r',' ');
-
 EncodeParentheses(s):=s.Replace("(","%28").Replace(")","%29");
-
 EncodeQrLink(s):=EncodeParentheses(UrlEncode(s).Replace(".","%2E"));
-
 GetMaster(Code):=
 (
 	Server:=Waher.IoTGateway.Gateway.HttpServer;
 	Host:=Request.Host ??? "";
 	FileName:=null;
 	Found:=false;
-
 	s:=Code.Master.Replace("\\","/");
 	if !s.StartsWith("/") then s:="/"+s;
-
 	if s like "^(/\\w[\\w\\-. ]*)+\\.md$" then
 	(
 		if Host like "^[\\w\\-.]+$" then Found:=Server.TryGetFileName("https://"+Host+s,FileName);
 		if !Found then Found:=Server.TryGetFileName(s,FileName);
 	);
-
 	Text:=Found ? System.IO.File.ReadAllText(FileName) : "";
 	Found:=Text.Contains("[%Details]") or Text.Contains("MultiQrCode");
-
 	k:=1;
 	while exists(Link:=Code["Link"+Str(k++)]) do
 		if !exists(Global.MultiQrLink(Link)) then Found:=false;
-
 	Found ? s : "/Master.md"
 );
-
 OneRow(MultiQrCode.Title)
 }}
 Description: {{OneRow(MultiQrCode.Description)}}
